@@ -1,0 +1,25 @@
+# Xcode / Swift
+build/
+DerivedData/
+*.xcarchive
+*.xcuserstate
+xcuserdata/
+*.dSYM.zip
+*.dSYM/
+icons/
+
+# Signing & notarization
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+ExportOptions.plist
+notarization.json
+authkey*
+
+# Release artifacts & logs
+*.dmg
+*.pkg
+buildresults*.txt
+.DS_Store
+
