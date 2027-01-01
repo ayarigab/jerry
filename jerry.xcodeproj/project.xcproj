@@ -12,7 +12,6 @@
     ],
   },
   "files": [
-    { "path": "Localizable.xcstrings", "target-membership": [ "jerry/resources" ] },
     { "path": "jerryicon.icon", "target-membership": [ "jerry/resources" ] },
     { "path": "CONTRIBUTING.md" },
     { "path": "TRADEMARKS.md" },
@@ -76,7 +75,7 @@
           "@executable_path/../Frameworks",
         ],
         "MACOSX_DEPLOYMENT_TARGET": "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)",
-        "MARKETING_VERSION": "1.1.0",
+        "MARKETING_VERSION": "2.3.0",
         "MARKETPLACES": "",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.naabatechs.jerry",
         "PRODUCT_NAME": "$(TARGET_NAME)",

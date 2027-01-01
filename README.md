@@ -1,143 +1,192 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/hand_tap_fill.svg">
-    <img src="docs/hand_tap_fill.svg" width="220" alt="Jerry's logo">
-  </picture>
+  <img src="docs/hand_tap_fill.svg" width="160" alt="Jerry's logo">
 </p>
 
 <h1 align="center">Jerry</h1>
 
-<p align="center">
-  Custom trackpad gestures for macOS. Slide, press, tap or draw to control your Mac.
-</p>
+<p align="center"><b>Custom trackpad gestures for macOS.</b><br>Slide, press, tap, swipe or draw to control your Mac.</p>
 
 <p align="center">
   <a href="https://jerry.naabatechs.com">Website</a> ·
   <a href="#install">Install</a> ·
   <a href="#everything-it-does">Features</a> ·
+  <a href="#build-from-source">Build</a> ·
   <a href="#private-by-default">Privacy</a> ·
+  <a href="https://github.com/ayarigab/jerry/wiki">Wiki</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="mailto:jello@naabatechs.com">Contact</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/ayarigab/jerry/releases"><img src="https://img.shields.io/github/v/release/ayarigab/vorssaint-utils?label=release&color=4c8dff" alt="Latest release"></a>
-  <a href="https://github.com/ayarigab/vorssaint-utils/releases"><img src="https://img.shields.io/github/downloads/ayarigab/vorssaint-utils/total?color=4c8dff" alt="Downloads"></a>
-  <a href="https://github.com/ayarigab/vorssaint-utils/actions/workflows/ci.yml"><img src="https://github.com/ayarigab/vorssaint-utils/actions/workflows/ci.yml/badge.svg?branch=main&event=push" alt="CI status"></a>
-  <a href="#what-you-need"><img src="https://img.shields.io/badge/macOS-13%2B" alt="macOS 13 and newer"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License GPL 3.0 or later"></a>
+  <a href="https://github.com/ayarigab/jerry/releases"><img src="https://img.shields.io/github/v/release/ayarigab/jerry?label=release&color=4c8dff" alt="Latest release"></a>
+  <a href="https://github.com/ayarigab/jerry/releases"><img src="https://img.shields.io/github/downloads/ayarigab/jerry/total?color=4c8dff" alt="Downloads"></a>
+  <a href="https://github.com/ayarigab/jerry/actions/workflows/ci.yml"><img src="https://github.com/ayarigab/jerry/actions/workflows/ci.yml/badge.svg?branch=main&event=push" alt="CI status"></a>
+  <a href="#what-you-need"><img src="https://img.shields.io/badge/macOS-13%2B-green" alt="macOS 13 and newer"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3%20License-blue" alt="GPLv3 License"></a>
 </p>
 
 <p align="center">
-  <a href="https://buymeacoffee.com/ayarigab1">
-    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="217" height="60" alt="Buy Me a Coffee">
-  </a>
+  <a href="https://buymeacoffee.com/ayarigab1"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="180" alt="Buy Me a Coffee"></a>
 </p>
 
 <p align="center">
-  Use our private mailing:
-  <a href="mailto:ayarigabright1@gmail.com"><strong>ayarigabright1@gmail.com</strong></a>.
+  <img src="docs/app.png" width="196" alt="Jerry's main window">
+  <img src="docs/dark_mode.png" width="196" alt="Jerry in dark mode">
+  <img src="docs/light_mode.png" width="196" alt="Jerry in light mode">
+  <img src="docs/settings_page.png" width="196" alt="Jerry's settings page">
 </p>
 
-<p align="center">
-  <img src="docs/assets/readme/panel-mixer.png" width="196" alt="Volume mixer with per app sliders, one app boosted past 100 percent">
-  <img src="docs/assets/readme/panel-system.png" width="196" alt="System tab with temperatures, usage graphs and memory pressure">
-  <img src="docs/assets/readme/panel-controls.png" width="196" alt="Window controls with the app switcher and Dock features">
-  <img src="docs/assets/readme/panel-utilities.png" width="196" alt="Utilities with cleaner, Homebrew, media tools and clipboard">
-</p>
+---
 
-Custom trackpad gestures for macOS. Slide, press, tap or draw to control your Mac.
-By **Naaba Technologies LLC**.
+## What you need
 
-## Features
+- **macOS 13 Ventura or later**, Apple silicon or Intel
+- A built-in Force Touch trackpad. Magic Trackpad and Magic Mouse use the same framework but are not yet verified, and Magic Mouse has no pressure or haptics.
+- **Accessibility** permission
 
-- Edge slides, force-style presses, press-and-slide, taps and drawn shapes
-- Hold-key combinations (⌘ ⌥ ⌃ ⇧) and 1–5 fingers
-- Per-app gestures, reverse direction, enable/disable, Test button
-- Holds the pointer still during a slide, press or shape
-- Ignores drags, resting hands and touches while typing
-- Haptics, pause from the menu bar, launch at login, no Dock icon
-- Import, export and reset to defaults
-- Network use only for update checks (GitHub; daily check is off by default)
+## Install
 
-## Gesture types
+1. Download the DMG from [Releases](https://github.com/ayarigab/jerry/releases): `universal` works on every Mac, `arm64` is for Apple silicon, `x86_64` for Intel.
+2. Open it and drag **Jerry** to **Applications**.
+3. Launch Jerry and allow it under **System Settings → Privacy & Security → Accessibility**.
 
-| Trigger     | How to do it               | Zones                                           |
-| ----------- | -------------------------- | ----------------------------------------------- |
-| Slide       | Move along an edge         | Left, right (up/down), top, bottom (left/right) |
-| Press       | Press firmly               | Edges, or anywhere                              |
-| Press slide | Press, then slide          | Edges, or anywhere                              |
-| Tap         | Quick touch and lift       | Edges, or anywhere                              |
-| Shape       | Draw one continuous stroke | Whole trackpad                                  |
+Jerry has no Dock icon. Look for the hand icon in the menu bar.
 
-In the middle of the pad, 1–2 finger slides and presses need a Hold key. Shapes need a Hold key or 3+ fingers.
+## Quick start
 
-### Recording a shape
+| Try this | Result |
+| --- | --- |
+| Slide up or down the **left** edge | Brightness |
+| Slide up or down the **right** edge | Volume |
+| Slide along the **top** edge | Keyboard backlight |
+| Hold **⌘**, draw a **J** with **two fingers** | Opens Jerry |
+| Press **⌃⌥⌘J** | Opens Jerry |
 
-Add a gesture, choose **Shape**, tick a Hold key, click **Record shape**, then draw while holding the key and lift.
-Letters, digits and symbols work if drawn in **one stroke**. Start point, direction and rotation matter.
-Keep shapes clearly different from each other.
+## Everything it does
 
-### Defaults
+### Gestures
 
-Left edge: brightness. Right edge: volume. Top edge: keyboard backlight.
+| Trigger | How | Where |
+| --- | --- | --- |
+| Slide | Move along an edge | Left, right, top, bottom |
+| Press | Press firmly | Edges or anywhere |
+| Press slide | Press, then slide | Edges or anywhere |
+| Tap | Quick touch and lift | Edges or anywhere |
+| Swipe (up, down, left, right) | Quick straight flick | Needs a Hold key; **Anywhere** also needs 2+ fingers |
+| Shape | One continuous stroke | Whole pad; needs a Hold key or 3+ fingers |
 
-## Actions
+- 1 to 5 fingers, with any mix of **⌘ ⌥ ⌃ ⇧**
+- In the middle of the pad, 1–2 finger slides and presses need a Hold key
+- Per-app gestures, per-gesture exclusions and a global exclusion list
+- Reverse direction for slides and press slides
 
-- **Media:** volume, mute, play/pause, next, previous
-- **Display and keyboard:** brightness, keyboard backlight
-- **System:** Mission Control, switch desktops, lock screen, screenshot, Spotlight, emoji, force quit
-- **Windows and apps:** minimize, hide, quit, full screen
-- **Editing and browsing:** copy, paste, cut, select all, save, find, undo/redo, zoom, tabs, back, forward, reload
-- **Accessibility:** invert colors, screen zoom, VoiceOver (enable these shortcuts in macOS first)
-- **Custom:** middle click, recorded key combination, open app or URL, shell command
+### Actions
 
-## Use cases
+| Group | Actions |
+| --- | --- |
+| Media | Volume, mute, play/pause, next, previous |
+| Hardware | Brightness, keyboard backlight, middle click |
+| System | Mission Control, switch desktops, lock screen, screenshot, Spotlight (apps, clipboard), emoji, force quit |
+| Windows | Halves, quarters, thirds, two thirds, maximize, center, restore, next display |
+| Apps | Minimize, hide, quit, full screen, open app or URL |
+| Editing | Copy, paste, cut, select all, save, find, undo/redo, zoom |
+| Browsing | Tabs, new, close, reopen, back, forward, reload |
+| Accessibility | Invert colors, screen zoom, VoiceOver (enable these shortcuts in macOS first) |
+| Automation | Recorded key combo, type text, paste text or file, Apple Shortcut, shell command |
+| Jerry | Open Jerry |
 
-- Change volume or brightness without reaching for the keys
-- Draw "S" to open Safari, or a circle to take a screenshot
-- Per-app tab switching and undo/redo
-- One-gesture scripts for developers
+### Comfort and polish
 
-## Supported hardware and macOS
+- On-screen **HUD** and haptic feedback, each optional
+- Holds the pointer still during a gesture, and ignores touches while you type
+- Runs in the background with the interface closed
+- Launch at login, pause from the menu bar
+- 9 languages, light and dark themes, 16 accent colors
+- Import, export and reset
+- Verified in-app updates
 
-- Target: **macOS 13 Ventura or later**
-- Built-in Force Touch trackpads
-- Magic Trackpad and Magic Mouse: detected through the same framework, not yet verified. Magic Mouse has no pressure or haptics.
+## Running in the background
 
-## Build
+| To | Do this |
+| --- | --- |
+| Close the window and menu bar icon, keep gestures | **⌘Q** |
+| Bring Jerry back | **⌃⌥⌘J**, the J gesture, or open the app again |
+| Quit completely | **⌥⌘Q** in the menu, or **Settings → Behavior** |
 
-1. Open the project in Xcode and set the deployment target to macOS 13.0.
-2. Remove **App Sandbox**. Set Swift 5 and Default Actor Isolation to `nonisolated`.
-3. Set **Application is agent (UIElement)** to YES and choose a signing Team.
-4. Run, then allow Jerry under **Accessibility**.
+## Private by default
+
+No accounts and no analytics. Gestures and settings stay on your Mac. Jerry itself goes online only to check for and download updates from GitHub, and the daily check is off by default. Actions you create (URLs, shell commands, Shortcuts) do whatever you tell them to.
+
+## Build from source
+
+You need **Xcode 26 or later**.
+
+```bash
+git clone https://github.com/ayarigab/jerry.git
+cd jerry
+open jerry.xcodeproj
+```
+
+Check these project settings, then press **⌘R**:
+
+- Deployment target **macOS 13.0**
+- **App Sandbox** removed
+- Swift 5, **Default Actor Isolation** = `nonisolated`
+- **Application is agent (UIElement)** = YES
+- Your signing **Team**
+
+Compile-only check from Terminal:
+
+```bash
+xcodebuild -project jerry.xcodeproj -scheme jerry -configuration Debug CODE_SIGNING_ALLOWED=NO build
+```
+
+**Debug builds** add a Developer panel (devices, live pressure, last touch and action) and a **Test 2s** button on each gesture.
 
 ## Release
 
-Run `./release.sh universal 13.0` (or `arm64` / `x86_64`) from the project folder, then attach the DMG to a GitHub release.
+You need a **Developer ID Application** certificate. Save your notarization credentials once:
+
+```bash
+xcrun notarytool store-credentials jerry --apple-id YOU@example.com --team-id TEAMID
+```
+
+Then:
+
+```bash
+./release.sh            # universal, arm64 and x86_64
+./release.sh universal  # one build only
+```
+
+Signed, notarized DMGs and `SHA256SUMS.txt` land in `build/dist`. Attach them to a published (not draft or pre-release) GitHub release. Raise the version or build number each time, and keep the file names unchanged, because the updater reads them.
+
+Forking? Set `TEAM` for the script, and change `repo` and `team` in `Updater.swift`.
 
 ## Troubleshooting
 
-The General tab shows device, permission and last-gesture status.
-
-- Accessibility not allowed: `tccutil reset Accessibility <bundle id>`, then relaunch.
-- Device plugged in late: choose **Reload Devices**.
+| Problem | Fix |
+| --- | --- |
+| Nothing fires | Check the Accessibility permission and that Jerry isn't paused |
+| Permission stuck | `tccutil reset Accessibility <bundle id>`, then relaunch |
+| Trackpad not found | **Reload Devices** in the menu |
+| Swipe ignored | Add a Hold key; for Anywhere use 2+ fingers |
+| Shape not recognised | Re-record it, with the same fingers and keys |
 
 ## Limitations
 
-- Uses Apple's private `MultitouchSupport` framework, so a macOS update may break it and it cannot ship on the Mac App Store.
-- Pressure is estimated from the touch signal.
-- Keyboard backlight control varies by Mac.
-- macOS system gestures can fire alongside multi-finger ones.
+- Uses Apple's private `MultitouchSupport` framework: a macOS update may break it, and it can't ship on the Mac App Store
+- Pressure is estimated from the touch signal
+- Keyboard backlight control varies by Mac
+- macOS system gestures can fire alongside multi-finger ones
 
 ## Safety
 
-Shell commands run with your permissions. Imported shell gestures start disabled. Review them before enabling.
+Shell commands run with your permissions and are stopped after 60 seconds. Imported gestures that type, open, run or press keys start **disabled**. Review them before enabling.
 
 ## Contributing and security
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Private mail: [ayarigabright1@gmail.com](mailto:ayarigabright1@gmail.com).
 
 ## License
 
-Source-available under the [Jerry License](LICENSE): free to use and modify for yourself, not to sell or redistribute as your own.
+Source-available under the [GPLv3](LICENSE): free to use and modify for yourself, not to sell or redistribute as your own.

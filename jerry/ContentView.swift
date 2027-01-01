@@ -85,6 +85,7 @@ struct ContentView: View {
     @AppStorage("accentPreset") private var accentPreset = "system"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @AppStorage("hud") private var hud = true
     @State private var selection: NavSection = .gestures
     @State private var login = LoginItem.isOn
     @State private var pendingDeleteRule: Rule?
@@ -178,9 +179,9 @@ struct ContentView: View {
     @ViewBuilder
     private var statusBanners: some View {
         if engine.unsupported {
-            StatusBanner(severity: .warning, title: "Unsupported on this macOS version",
-                         subtitle: "Touch input is unavailable. Look for a newer Jerry release.",
-                         actionTitle: "Releases") {
+            StatusBanner(severity: .warning, title: t("Unsupported on this macOS version"),
+                subtitle: t("Touch input is unavailable. Look for a newer Jerry release."),
+                actionTitle: t("Releases")) {
                 if let url = URL(string: "https://github.com/ayarigab/jerry/releases") { NSWorkspace.shared.open(url) }
             }
         } else if !AXIsProcessTrusted() {
@@ -255,6 +256,8 @@ struct ContentView: View {
                 .fixedSize()
                 .accessibilityLabel("More")
 
+                PresetMenu().controlSize(.large)
+
                 Button {
                     let newRule = Rule()
                     store.rules.insert(newRule, at: 0)
@@ -266,27 +269,32 @@ struct ContentView: View {
             }
 
             GeometryReader { geo in
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top),
-                        count: geo.size.width >= 1320 ? 2 : 1), spacing: 14) {
-                        ForEach($store.rules) { $rule in
-                            RuleRow(rule: $rule) {
-                                pendingDeleteRule = rule
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top),
+                            count: geo.size.width >= 1320 ? 2 : 1), spacing: 14) {
+                            ForEach($store.rules) { $rule in
+                                RuleRow(rule: $rule) {
+                                    pendingDeleteRule = rule
+                                }
+                                .id(rule.id)
+                                .dropDestination(for: String.self) { ids, _ in
+                                    guard let dragged = ids.first else { return false }
+                                    withAnimation(motion) { store.move(dragged, to: rule.id) }
+                                    return true
+                                }
                             }
-                            .id(rule.id)
                         }
+                        .padding(.horizontal, 8)
+                        .padding(.top, 6)
+                        .padding(.bottom, 18)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.top, 6)
-                    .padding(.bottom, 18)
+                    .onChange(of: pendingScrollRuleID) { target in
+                        guard let id = target else { return }
+                        proxy.scrollTo(id, anchor: .top)
+                        pendingScrollRuleID = nil
+                    }
                 }
-                .onChange(of: pendingScrollRuleID) { target in
-                    guard let id = target else { return }
-                    proxy.scrollTo(id, anchor: .top)
-                    pendingScrollRuleID = nil
-                }
-            }
             }
 
         }
@@ -358,16 +366,23 @@ struct ContentView: View {
                     metricSlider(title: t("Press threshold"), value: $store.force, range: 0.8...4.0, unit: "", scale: 1)
                 }
 
-                SettingsSection(title: "Updates", icon: "arrow.triangle.2.circlepath") { UpdatesView() }
+                SettingsSection(title: t("Updates"), icon: "arrow.triangle.2.circlepath") { UpdatesView() }
+
+                SettingsSection(title: t("Globally Excluded apps"), icon: "nosign") { ExcludedAppsView() }
 
                 SettingsSection(title: t("Behavior"), icon: "hand.raised") {
+                    SwitchRow(title: t("Show action HUD"), icon: "text.bubble", isOn: $hud)
                     SwitchRow(title: t("Haptic feedback"), icon: "waveform", isOn: $store.haptics)
                     SwitchRow(title: t("Ignore touches while typing"), icon: "keyboard", isOn: $store.ignoreTyping)
                     SwitchRow(title: t("Launch at login"), icon: "power", isOn: Binding(
                         get: { login },
                         set: { LoginItem.set($0); login = LoginItem.isOn }
                     ))
+                    Button(t("Quit Jerry Completely"), role: .destructive) { NSApp.terminate(nil) }
+                        .jerryButton()
                 }
+
+                SettingsSection(title: t("Diagnostics log"), icon: "stethoscope") { DiagnosticsView() }
 
                 #if DEBUG
                 SettingsSection(title: t("Developer"), icon: "hammer") {
@@ -432,7 +447,7 @@ struct ContentView: View {
 
             Divider().frame(maxWidth: 320).padding(.vertical, 4)
 
-            Text("Copyright © 2026 Naaba Technologies LLC · GPLv3 License")
+            Text(t("Copyright © 2026 Naaba Technologies LLC · GPLv3 License"))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -625,15 +640,22 @@ struct RuleRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Toggle("Enabled", isOn: $rule.enabled)
+                Image(systemName: "line.3.horizontal")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 24)
+                    .contentShape(Rectangle())
+                    .draggable(rule.id.uuidString)
+                    .help(t("Drag to reorder"))
+
+                Toggle(t("Enabled"), isOn: $rule.enabled)
                     .toggleStyle(.switch)
                     .labelsHidden()
 
                 Group {
-                picker("Zone", $rule.zone, icon: "rectangle.inset.filled")
+                picker(t("Zone"), $rule.zone, icon: "rectangle.inset.filled")
                     .disabled(rule.trigger == .shape)
                     .opacity(rule.trigger == .shape ? 0.4 : 1)
-                picker("Trigger", $rule.trigger, icon: "hand.point.up.left")
+                picker(t("Trigger"), $rule.trigger, icon: "hand.point.up.left")
 
                 Stepper(value: $rule.fingers, in: 1...5) {
                     Label("\(t("Fingers")): \(rule.fingers)", systemImage: "hand.raised.fingers.spread")
@@ -644,7 +666,7 @@ struct RuleRow: View {
                 Spacer(minLength: 8)
 
                 #if DEBUG
-                Button("Test 2s") {
+                Button(t("Test 2s")) {
                     let r = rule
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { r.run(forward: true) }
                 }
@@ -682,7 +704,7 @@ struct RuleRow: View {
                 if rule.kind == .keystroke {
                     Button(action: record) {
                         Label(
-                            monitor != nil ? t("Press keys…") : (rule.value.isEmpty ? t("Record") : t("Recorded")),
+                            monitor != nil ? t("Press keys…") : (rule.value.isEmpty ? t("Record") : keyName(rule.value)),
                             systemImage: rule.value.isEmpty ? "record.circle" : "checkmark.circle.fill"
                         )
                     }
@@ -718,6 +740,35 @@ struct RuleRow: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
 
+                Menu {
+                    let excluded = rule.excludedApps ?? []
+                    if !excluded.isEmpty {
+                        Button(t("Clear excluded")) { rule.excludedApps = nil }
+                        Divider()
+                    }
+                    ForEach(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }, id: \.processIdentifier) { running in
+                        if let bundleID = running.bundleIdentifier {
+                            let isExcluded = excluded.contains(bundleID)
+                            Button {
+                                var next = excluded
+                                if isExcluded {
+                                    next.removeAll { $0 == bundleID }
+                                } else {
+                                    next.append(bundleID)
+                                }
+                                rule.excludedApps = next.isEmpty ? nil : next
+                            } label: {
+                                Label(running.localizedName ?? bundleID, systemImage: isExcluded ? "checkmark.circle.fill" : "nosign")
+                            }
+                        }
+                    }
+                } label: {
+                    let count = rule.excludedApps?.count ?? 0
+                    Label(count == 0 ? t("Exclude app") : t("Excluded (\\(count))").replacingOccurrences(of: "\\(count)", with: "\(count)"), systemImage: "nosign")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+
                 Toggle(isOn: Binding(
                     get: { rule.invert ?? false },
                     set: { rule.invert = $0 }
@@ -730,6 +781,11 @@ struct RuleRow: View {
                 Spacer()
             }
             .disabled(!rule.enabled)
+
+            if rule.trigger.isSwipe, rule.modifiers == 0 || (rule.zone == .anywhere && rule.fingers < 2) {
+                Text(t("Swipes need a Hold key, and 2+ fingers for Anywhere"))
+                    .font(.caption).foregroundStyle(.orange)
+            }
 
             if rule.trigger == .shape {
                 Divider().opacity(0.4)
@@ -764,11 +820,14 @@ struct RuleRow: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(Card())
+        .safeAreaInset(edge: .bottom) { ConflictBadge(rule: rule) }
         .opacity(rule.enabled ? 1 : 0.65)
+        .onDisappear(perform: stopRecording)
+        .onChange(of: rule.kind) { _ in stopRecording() }
         .onChange(of: rule.enabled) { on in
             guard !on else { return }
             if engine.recording == rule.id { engine.recording = nil }
-            if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }
+            stopRecording()
         }
     }
 
@@ -784,10 +843,8 @@ struct RuleRow: View {
                 .accessibilityHidden(true)
             Picker(t(title), selection: value) {
                 ForEach(T.allCases, id: \.self) { item in
-                    Text(item.rawValue
-                        .replacingOccurrences(of: "([A-Z])", with: " $1", options: .regularExpression)
-                        .capitalized)
-                    .tag(item)
+                    Text(tEnum(item.rawValue))
+                        .tag(item)
                 }
             }
             .labelsHidden()
@@ -808,12 +865,34 @@ struct RuleRow: View {
     private func choose() {
         let panel = NSOpenPanel()
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.canChooseDirectories = true
         if panel.runModal() == .OK, let url = panel.url { rule.value = url.path }
+    }
+
+    private func stopRecording() {
+        if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }
+    }
+
+    private func keyName(_ value: String) -> String {
+        let p = value.split(separator: ":").compactMap { UInt64($0) }
+        guard p.count == 2 else { return t("Recorded") }
+        let flags = CGEventFlags(rawValue: p[1])
+        let mods = [(CGEventFlags.maskControl, "⌃"), (.maskAlternate, "⌥"), (.maskShift, "⇧"), (.maskCommand, "⌘")]
+            .filter { flags.contains($0.0) }.map { $0.1 }.joined()
+        let special: [UInt64: String] = [36: "↩", 48: "⇥", 49: "Space", 51: "⌫", 53: "⎋", 123: "←", 124: "→", 125: "↓", 126: "↑"]
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(p[0]), keyDown: true)
+        let typed = event.flatMap { NSEvent(cgEvent: $0)?.charactersIgnoringModifiers?.uppercased() }
+        return mods + (special[p[0]] ?? typed ?? "#\(p[0])")
     }
 
     private func record() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // Escape on its own cancels.
+            if event.keyCode == 53, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
+                stopRecording()
+                return nil
+            }
             rule.value = "\(event.keyCode):\(event.cgEvent?.flags.rawValue ?? 0)"
             if let m = monitor { NSEvent.removeMonitor(m) }
             monitor = nil

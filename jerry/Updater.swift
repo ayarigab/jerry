@@ -9,6 +9,7 @@ final class Updater: ObservableObject {
     private let team = "6X566R9P46"
     @Published var status = ""
     @Published var busy = false
+    @Published var ready = false
     @Published var found: (version: String, build: String, url: URL)?
 
     private struct Release: Decodable {
@@ -48,17 +49,18 @@ final class Updater: ObservableObject {
                 for asset in r.assets {
                     let p = asset.name.replacingOccurrences(of: ".dmg", with: "").split(separator: "-").map(String.init)
                     guard asset.name.hasSuffix(".dmg"), p.count == 5, p[0] == "Jerry",
-                          let min = Int(p[3].dropFirst(5).prefix { $0.isNumber }), min <= os,
-                          p[4] == arch || p[4] == "universal",
-                          asset.browser_download_url.absoluteString.hasPrefix("https://github.com/\(repo)/"),
-                          newer((p[1], p[2]), than: (best.version, best.build)) else { continue }
+                        let min = Int(p[3].dropFirst(5).prefix { $0.isNumber }), min <= os,
+                        p[4] == arch || p[4] == "universal",
+                        asset.browser_download_url.absoluteString.hasPrefix("https://github.com/\(repo)/"),
+                        newer((p[1], p[2]), than: (best.version, best.build)) else { continue }
                     best = (p[1], p[2], asset.browser_download_url)
                 }
             }
             found = best.url == api ? nil : best
-            status = found.map { "Version \($0.version) (\($0.build)) is available" } ?? "Jerry is up to date"
+            if found != nil { HUD.show(t("Update available")) }
+            status = found.map { "Version \($0.version) (\($0.build)) is available" } ?? t("Jerry is up to date")
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastCheck")
-        } catch { status = "Could not check: \(error.localizedDescription)" }
+        } catch { status = t("Could not check for update Please try again.") }
     }
 
     // Opens the download only if it is notarized and signed by our team.
@@ -66,7 +68,7 @@ final class Updater: ObservableObject {
         guard !busy, let url = found?.url else { return }
         busy = true
         defer { busy = false }
-        status = "Downloading…"
+        status = t("Downloading…")
         do {
             let (temp, _) = try await URLSession.shared.download(from: url)
             let file = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
@@ -81,12 +83,46 @@ final class Updater: ObservableObject {
             }.value
             guard trusted else {
                 try? FileManager.default.removeItem(at: file)
-                status = "Download rejected: signature or notarization failed"
+                status = t("Download rejected: signature or notarization failed")
                 return
             }
-            status = "Quit Jerry, then drag the new copy to Applications"
-            NSWorkspace.shared.open(file)
-        } catch { status = "Download failed: \(error.localizedDescription)" }
+            status = t("Installing…")
+            let app = Bundle.main.bundleURL
+            let id = Bundle.main.bundleIdentifier ?? ""
+            let installed = await Task.detached { Self.swap(app, from: path, id: id, rule: rule) }.value
+            if installed {
+                try? FileManager.default.removeItem(at: file)
+                ready = true
+                status = t("Update installed. Restart to finish.")
+            } else {
+                status = t("Quit Jerry, then drag the new copy to Applications")
+                NSWorkspace.shared.open(file)
+            }
+        } catch { status = t("Download failed due to unknown error") }
+    }
+
+    // Mounts the DMG, checks the app inside, then replaces the running copy in one step.
+    nonisolated private static func swap(_ app: URL, from dmg: String, id: String, rule: String) -> Bool {
+        let fm = FileManager.default
+        guard let work = try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                     appropriateFor: app, create: true) else { return false }
+        let mount = work.appendingPathComponent("mount"), staged = work.appendingPathComponent(app.lastPathComponent)
+        defer { try? fm.removeItem(at: work) }
+        guard passes("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount.path, dmg]) else { return false }
+        defer { _ = passes("/usr/bin/hdiutil", ["detach", mount.path, "-force"]) }
+        guard let name = try? fm.contentsOfDirectory(atPath: mount.path).first(where: { $0.hasSuffix(".app") }),
+              passes("/usr/bin/ditto", [mount.appendingPathComponent(name).path, staged.path]),
+              passes("/usr/bin/codesign", ["--verify", "--deep", "--strict", rule, staged.path]),
+              Bundle(url: staged)?.bundleIdentifier == id else { return false }
+        return (try? fm.replaceItemAt(app, withItemAt: staged)) != nil
+    }
+
+    func restart() {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "while kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do sleep 0.2; done; open \"$0\"", Bundle.main.bundlePath]
+        guard (try? p.run()) != nil else { return }
+        NSApp.terminate(nil)
     }
 
     nonisolated private static func passes(_ tool: String, _ args: [String]) -> Bool {
@@ -105,11 +141,13 @@ struct UpdatesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle("Check once a day", isOn: $auto).toggleStyle(.switch)
+            Toggle(t("Check once a day"), isOn: $auto).toggleStyle(.switch)
             HStack {
-                Button("Check for Updates") { Task { await updater.check() } }
-                if updater.found != nil {
-                    Button("Download") { Task { await updater.install() } }.buttonStyle(.borderedProminent)
+                Button(t("Check for Updates")) { Task { await updater.check() } }
+                if updater.ready {
+                    Button(t("Restart Now")) { updater.restart() }.buttonStyle(.borderedProminent)
+                } else if updater.found != nil {
+                    Button(t("Download")) { Task { await updater.install() } }.buttonStyle(.borderedProminent)
                 }
                 if updater.busy { ProgressView().controlSize(.small) }
             }
