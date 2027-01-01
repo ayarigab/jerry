@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (${{ matrix.configuration }})
+    runs-on: macos-26   # Xcode 26 is needed for the macOS 26 button style
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Show tool versions
+        run: xcodebuild -version
+
+      - name: Check release script syntax
+        run: bash -n release.sh
+
+      # Unsigned build: CI needs no certificates or secrets.
+      - name: Build universal app
+        run: |
+          xcodebuild \
+            -project jerry.xcodeproj \
+            -scheme jerry \
+            -configuration ${{ matrix.configuration }} \
+            -destination 'generic/platform=macOS' \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            MACOSX_DEPLOYMENT_TARGET=13.0 \
+            CODE_SIGNING_ALLOWED=NO \
+            build
