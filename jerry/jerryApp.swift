@@ -7,6 +7,7 @@
 
 import SwiftUI
 import ServiceManagement
+import Carbon.HIToolbox
 
 @main
 struct JerryApp: App {
@@ -15,28 +16,85 @@ struct JerryApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
-    private var item: NSStatusItem!
+    static weak var shared: AppDelegate?
+    private var item: NSStatusItem?
+    private var hotKey: EventHotKeyRef?
+    private var activity: NSObjectProtocol?
     private var window: NSWindow?
 
     func applicationDidFinishLaunching(_ note: Notification) {
         NSApp.setActivationPolicy(.accessory)
         Self.applyTheme()
-        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "hand.tap", accessibilityDescription: "Jerry")
-        let menu = NSMenu()
-        menu.addItem(withTitle: "Settings…", action: #selector(show), keyEquivalent: ",")
-        menu.addItem(withTitle: "Pause Gestures", action: #selector(togglePause(_:)), keyEquivalent: "p")
-        menu.addItem(withTitle: "Reload Devices", action: #selector(reload), keyEquivalent: "r")
-        menu.addItem(withTitle: "Quit Jerry", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        menu.delegate = self
-        item.menu = menu
+        Self.shared = self
+        installStatusItem()
+        registerHotKey()
+        // Stops App Nap from delaying gestures while no window is open.
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiatedAllowingIdleSystemSleep, reason: "Trackpad gestures")
+        // Cmd-Q closes the interface only. The gesture engine keeps running.
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            guard flags == .command, event.charactersIgnoringModifiers?.lowercased() == "q",
+                  NSApp.modalWindow == nil else { return event }
+            self?.hideUI()
+            return nil
+        }
         NSWorkspace.shared.notificationCenter.addObserver(
-            self, selector: #selector(reload), name: NSWorkspace.didWakeNotification, object: nil)
+            self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
         Engine.shared.start()
         requestPermission()
         Task { @MainActor in
             Updater.shared.autoCheck()
         }
+    }
+
+    private func installStatusItem() {
+        guard item == nil else { return }
+        let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        status.button?.image = NSImage(systemSymbolName: "hand.tap", accessibilityDescription: "Jerry")
+        status.button?.appearsDisabled = paused
+        let menu = NSMenu()
+        func add(_ key: String, _ action: Selector, _ shortcut: String,
+                 _ mask: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+            let entry = menu.addItem(withTitle: t(key), action: action, keyEquivalent: shortcut)
+            entry.keyEquivalentModifierMask = mask
+            entry.representedObject = key
+            return entry
+        }
+        _ = add("Settings", #selector(show), "j", [.control, .option, .command])
+        add("Pause Gestures", #selector(togglePause(_:)), "p").state = paused ? .on : .off
+        _ = add("Reload Devices", #selector(reload), "r")
+        menu.addItem(.separator())
+        _ = add("Hide Jerry (keeps running)", #selector(hideUI), "q")
+        _ = add("Quit Jerry Completely", #selector(quit), "q", [.command, .option])
+        menu.delegate = self
+        status.menu = menu
+        item = status
+    }
+
+    @objc func hideUI() {
+        window?.close()
+        if let item { NSStatusBar.system.removeStatusItem(item) }
+        item = nil
+    }
+
+    @objc func quit() { NSApp.terminate(nil) }
+
+    private func registerHotKey() {
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+            DispatchQueue.main.async { AppDelegate.shared?.show() }
+            return noErr
+        }, 1, &spec, nil, nil)
+        let id = EventHotKeyID(signature: OSType(0x4A525259), id: 1)
+        let result = RegisterEventHotKey(UInt32(kVK_ANSI_J), UInt32(controlKey | optionKey | cmdKey),
+            id, GetApplicationEventTarget(), 0, &hotKey)
+        if result != noErr { NSLog("Jerry hot key failed: \(result)") }
+    }
+
+    @objc private func didWake() {
+        reload()
+        Task { @MainActor in Updater.shared.autoCheck() }
     }
 
     // Asks on first launch, then starts working as soon as access is allowed.
@@ -56,23 +114,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         show(); return true
     }
 
-    func applicationWillTerminate(_ note: Notification) { Engine.shared.stop() }
+    func applicationWillTerminate(_ note: Notification) {
+        Store.shared.save()
+        Engine.shared.stop()
+    }
 
     private var paused = false
 
     @objc func reload() {
         Engine.shared.stop()
         if !paused { Engine.shared.start() }
-        Task { @MainActor in
-            Updater.shared.autoCheck()
-        }
     }
 
     @objc func togglePause(_ sender: NSMenuItem) {
         paused.toggle()
         Engine.shared.paused = paused
         sender.state = paused ? .on : .off
-        item.button?.appearsDisabled = paused
+        item?.button?.appearsDisabled = paused
         reload()
     }
 
@@ -85,16 +143,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        let keys = ["Settings", "Pause Gestures", "Reload Devices", "Quit Jerry"]
-        for (entry, key) in zip(menu.items, keys) { entry.title = t(key) }
+        for entry in menu.items {
+            if let key = entry.representedObject as? String { entry.title = t(key) }
+        }
     }
 
     func windowWillClose(_ notification: Notification) {
         Engine.shared.recording = nil
+        window?.contentViewController = nil
         window = nil
     }
 
     @objc func show() {
+        installStatusItem()
         if window == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: ContentView()))
             w.title = "Jerry"
@@ -121,6 +182,7 @@ enum LoginItem {
     static func set(_ on: Bool) {
         do {
             if #available(macOS 13, *) {
+                try? FileManager.default.removeItem(at: plist)   // left by older builds
                 if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             } else if on, let exe = Bundle.main.executablePath {
                 try FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)

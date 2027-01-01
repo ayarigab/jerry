@@ -18,8 +18,8 @@ private let onFrame: Callback = { device, data, count, _, _ in
             let state = p.load(fromByteOffset: 20, as: Int32.self)
             guard state == 3 || state == 4 else { continue }
             let touch = Touch(x: p.load(fromByteOffset: 32, as: Float.self),
-                              y: p.load(fromByteOffset: 36, as: Float.self),
-                              pressure: p.load(fromByteOffset: 48, as: Float.self))
+            y: p.load(fromByteOffset: 36, as: Float.self),
+            pressure: p.load(fromByteOffset: 48, as: Float.self))
             // coordinates far outside the pad mean Apple changed the struct layout
             if (-0.5...1.5).contains(touch.x), (-0.5...1.5).contains(touch.y) { touches.append(touch) }
             else { garbled = true }
@@ -60,6 +60,11 @@ final class MultitouchBackend {
             devices.append(device)
         }
         return devices.count
+    }
+
+    func changed() -> Bool {
+        guard let now = create?()?.takeRetainedValue() else { return false }
+        return CFArrayGetCount(now) != devices.count
     }
 
     func stop() {

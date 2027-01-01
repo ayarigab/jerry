@@ -74,21 +74,32 @@ final class Engine: ObservableObject {
         let began = Date()
         var app: String? = nil
         var flags: UInt = 0
+        var movedAt: Date? = nil
         var drawing = false
         var rules: [Rule] = []
         var path: [CGPoint] = []
+        var end: (x: Float, y: Float)? = nil
         var pressed = false, fired = false, moved = false, captured = false, rejected = false
     }
     private var sessions: [Int: Session] = [:]
+    private var watcher: Timer?
     func start() {
         guard backend.isSupported, badFrames < 20 else { unsupported = true; return }
         CursorLock.shared.install()
         deviceCount = backend.start()
+        // Picks up trackpads connected or removed while running.
+        watcher = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            guard let self, self.backend.changed() else { return }
+            self.stop(); self.start()
+        }
+        watcher?.tolerance = 5   // lets macOS batch wake-ups
     }
 
     func stop() {
+        watcher?.invalidate()
         backend.stop()
         sessions = [:]; deviceCount = 0
+        HUD.endDraw()
         CursorLock.shared.unlock()
     }
 
@@ -102,9 +113,15 @@ final class Engine: ObservableObject {
         guard !touches.isEmpty else {
             guard let s = sessions.removeValue(forKey: id) else { return }
             if s.captured { CursorLock.shared.unlock() }
-            if s.drawing { finish(s); return }
+            if s.drawing { HUD.endDraw() }
+            if s.drawing {
+                // A straight stroke is a swipe if one is set up, otherwise try the shapes.
+                if recording != nil || !swipe(s, straightOnly: true) { finish(s) }
+                return
+            }
+            if swipe(s) { return }
             if !s.fired, !s.pressed, !s.moved, !s.rejected, Date().timeIntervalSince(s.began) < 0.25 {
-                for r in s.rules where r.trigger == .tap { perform(r, true) }
+                if let r = s.rules.first(where: { $0.trigger == .tap }) { perform(r, true) }
             }
             return
         }
@@ -125,29 +142,43 @@ final class Engine: ObservableObject {
             let e = Float(store.edge)
             let zone: Zone = x < e ? .left : x > 1 - e ? .right : y > 1 - e ? .top : y < e ? .bottom : .anywhere
             var new = Session(zone: zone, fingers: touches.count, x0: x, y0: y, x: x, y: y)
+            let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
             new.rejected = buttonDown || (store.ignoreTyping &&
                 CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < 0.3)
-            new.app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-            new.flags = NSEvent.modifierFlags.intersection([.command, .option, .control, .shift]).rawValue
-            new.drawing = !shapeRules(new).isEmpty
+            new.app = front
+            new.flags = heldFlags()
+            new.drawing = !shapeRules(new).isEmpty || (recording != nil && (new.flags != 0 || new.fingers >= 3))
             new.path = [CGPoint(x: CGFloat(x), y: CGFloat(y))]
+            new.end = (x, y)
             new.rules = matching(new)
             sessions[id] = new
+            Log.add("touch \(zone.rawValue), fingers \(touches.count), keys \(new.flags), matches \(new.rules.count), drawing \(new.drawing), ignored \(new.rejected), app \(front ?? "-")")
             #if DEBUG
             Meter.shared.lastTouch = "\(zone.rawValue), \(touches.count) finger(s)"
             #endif
             return
         }
-        guard var s = old, touches.count == s.fingers, !s.rejected else { return }
+        guard var s = old, !s.rejected else { return }
+        // Keep updating the latest endpoint even if a finger lifts on the final frame.
+        guard touches.count == s.fingers else {
+            sessions[id] = s
+            return
+        }
+        s.end = (x, y)   // only full-finger frames, so lifting one finger can't skew the direction
+        if s.movedAt == nil, hypot(x - s.x0, y - s.y0) > 0.03 { s.movedAt = Date() }
         defer { sessions[id] = s }
 
         if s.drawing {
-            if buttonDown { s.rejected = true; return }
+            if buttonDown { s.rejected = true; HUD.endDraw(); Log.add("shape cancelled: click"); return }
             if hypot(x - s.x0, y - s.y0) > 0.03 {
                 s.captured = true
                 CursorLock.shared.lock()
             }
-            s.path.append(CGPoint(x: CGFloat(x), y: CGFloat(y)))
+            // Skips near-identical points, so long strokes stay cheap.
+            let point = CGPoint(x: CGFloat(x), y: CGFloat(y))
+            if let last = s.path.last, hypot(point.x - last.x, point.y - last.y) < 0.006 { return }
+            s.path.append(point)
+            if s.captured { HUD.draw(s.path) }
             return
         }
 
@@ -164,10 +195,11 @@ final class Engine: ObservableObject {
             s.x = x; s.y = y
             CursorLock.shared.lock()
             haptic()
-            for r in pressRules where r.trigger == .press { perform(r, true); s.fired = true }
+            if let r = pressRules.first(where: { $0.trigger == .press }) { perform(r, true); s.fired = true }
         }
         let wanted: Trigger = s.pressed ? .pressSlide : .slide
         let slides = rules.filter { $0.trigger == wanted && (!free || $0.modifiers != 0) }
+        let hasSwipe = rules.contains { $0.trigger.isSwipe }
         guard !slides.isEmpty else { return }
         let vertical = s.zone != .top && s.zone != .bottom
 
@@ -175,22 +207,35 @@ final class Engine: ObservableObject {
             let along = abs(vertical ? y - s.y0 : x - s.x0)
             let across = abs(vertical ? x - s.x0 : y - s.y0)
             // Moving off the edge, dragging, or a hand that was resting is not a gesture.
-            if buttonDown || (across > 0.03 && across > along) || (resting && s.moved) {
+            if (buttonDown && (pressRules.isEmpty || along > 0.08)) || (across > 0.05 && across > along)
+                || (resting && s.moved && s.flags == 0) {
+                Log.add("slide cancelled: along \(along), across \(across), click \(buttonDown)")
                 s.rejected = true
                 return
             }
-            guard along > 0.03, along > across * 2 else { return }
+            // Let a quick edge flick reach swipe(_:) unless it clearly continues as a slide.
+            let captureThreshold: Float = hasSwipe ? max(Float(store.step) * 1.5, 0.14) : 0.03
+            guard along > captureThreshold, along > across * 1.4 else { return }
             s.captured = true
             CursorLock.shared.lock()
         }
         let delta = vertical ? y - s.y : x - s.x
-        guard abs(delta) >= Float(store.step) else { return }
+        let step = max(Float(store.step), 0.01)
+        let count = Int(abs(delta) / step)
+        guard count > 0 else { return }
         for r in slides where r.kind.repeats || !s.fired {
-            perform(r, delta > 0)
+            // Fast slides give several steps; the remainder carries to the next frame.
+            for _ in 0..<(r.kind.repeats ? min(count, 4) : 1) { perform(r, delta > 0) }
             haptic()
             s.fired = true
         }
-        s.x = x; s.y = y
+        let used = Float(count) * step * (delta > 0 ? 1 : -1)
+        if vertical { s.y += used } else { s.x += used }
+    }
+
+    private func heldFlags() -> UInt {
+        UInt(CGEventSource.flagsState(.combinedSessionState).rawValue)
+            & NSEvent.ModifierFlags([.command, .option, .control, .shift]).rawValue
     }
 
     // Shapes need held keys or 3+ fingers, so ordinary pointing is never read as drawing.
@@ -198,25 +243,40 @@ final class Engine: ObservableObject {
         Store.shared.rules.filter {
             $0.trigger == .shape && ($0.enabled || $0.id == recording) && $0.fingers == s.fingers
                 && $0.modifiers == s.flags && (s.flags != 0 || s.fingers >= 3)
-                && ($0.id == recording || $0.app == nil || $0.app == s.app)
+                && ($0.id == recording || $0.isAllowed(forApp: s.app))
         }
     }
 
     private func finish(_ s: Session) {
-        guard !s.rejected, let drawn = Shape.normalize(s.path) else { return }
-        let rules = shapeRules(s)
-        if let id = recording, rules.contains(where: { $0.id == id }),
-           let i = Store.shared.rules.firstIndex(where: { $0.id == id }) {
+        guard !s.rejected, s.movedAt != nil else { return }
+        guard let drawn = Shape.normalize(s.path) else {
+            if recording != nil { HUD.show(t("Draw a bigger shape")) }
+            return
+        }
+        if let id = recording {
+            guard let i = Store.shared.rules.firstIndex(where: { $0.id == id }) else { recording = nil; return }
+            let rule = Store.shared.rules[i]
+            guard rule.fingers == s.fingers, rule.modifiers == s.flags else {
+                HUD.show(t("Use the gesture's finger count and Hold keys") + " (\(rule.fingers))")
+                return
+            }
             Store.shared.rules[i].shape = drawn
             recording = nil
             haptic()
+            HUD.show(t("Shape saved"))
             return
         }
-        let scored = rules.compactMap { r in r.shape.map { (rule: r, score: Shape.score(drawn, $0)) } }
-        guard let best = scored.min(by: { $0.score < $1.score }), best.score < 0.15 else {
-            #if DEBUG
-            Meter.shared.lastAction = "shape not recognised"
-            #endif
+        let scored = shapeRules(s).compactMap { r -> (rule: Rule, score: Double)? in
+            guard let shape = r.shape else { return nil }
+            var score = Shape.score(drawn, shape)
+            if r.kind == .openJerry, shape == Store.openRule.shape {
+                score = Shape.jVariants.reduce(score) { min($0, Shape.score(drawn, $1)) }
+            }
+            return (r, score)
+        }
+        Log.add("shape scores: \(scored.map { "\($0.rule.kind.rawValue) \(String(format: "%.2f", $0.score))" }.joined(separator: ", ")) (needs < 0.20)")
+        guard let best = scored.min(by: { $0.score < $1.score }), best.score < 0.2 else {
+            HUD.show(t("shape not recognised"))
             return
         }
         perform(best.rule, true)
@@ -224,19 +284,47 @@ final class Engine: ObservableObject {
     }
 
     private func perform(_ rule: Rule, _ forward: Bool) {
+        Log.add("run \(rule.kind.rawValue), forward \(forward)")
         #if DEBUG
-        let blocked = AXIsProcessTrusted() ? "" : " (BLOCKED: no Accessibility)"
+        let blocked = AXIsProcessTrusted() ? "" : t(" (BLOCKED: no Accessibility)")
         Meter.shared.lastAction = "\(rule.kind.rawValue)\(blocked) at \(Date().formatted(date: .omitted, time: .standard))"
         #endif
+        HUD.show(tEnum(rule.kind.rawValue))
         rule.run(forward: forward)
     }
 
+    // One rule per trigger: an app-specific rule beats "all apps", then the upper one wins.
     private func matching(_ s: Session) -> [Rule] {
-        let flags = NSEvent.modifierFlags.intersection([.command, .option, .control, .shift]).rawValue
-        return Store.shared.rules.filter {
-            $0.enabled && $0.zone == s.zone && $0.fingers == s.fingers && $0.modifiers == flags
-                && ($0.app == nil || $0.app == s.app)
+        let flags = heldFlags()
+        let hits = Store.shared.rules.filter {
+            $0.enabled && ($0.zone == s.zone || ($0.zone == .anywhere && $0.trigger.isSwipe))
+                && $0.fingers == s.fingers && $0.modifiers == flags
+                // Swipes always need a Hold key, and two or more fingers away from the edges.
+                && (!$0.trigger.isSwipe || (flags != 0 && (s.zone != .anywhere || s.fingers >= 2))) && $0.isAllowed(forApp: s.app)
         }
+        var seen = Set<Trigger>()
+        return (hits.filter { $0.app != nil } + hits.filter { $0.app == nil })
+            .filter { seen.insert($0.trigger).inserted }
+    }
+
+    // A quick, straight flick. In the middle of the pad it needs 3+ fingers or a Hold key,
+    // so pointing and scrolling are never taken over.
+    private func swipe(_ s: Session, straightOnly: Bool = false) -> Bool {
+        // Timed from when movement starts, so resting a moment first is fine.
+        guard !s.rejected, !s.fired, let end = s.end, let start = s.movedAt,
+              Date().timeIntervalSince(start) < 0.6 else { return false }
+        let dx = end.x - s.x0, dy = end.y - s.y0
+        let major = max(abs(dx), abs(dy)), minor = min(abs(dx), abs(dy))
+        guard major > 0.13, major > minor * 1.4 else { return false }
+        if straightOnly {
+            let length = zip(s.path, s.path.dropFirst()).reduce(CGFloat(0)) { $0 + hypot($1.1.x - $1.0.x, $1.1.y - $1.0.y) }
+            guard CGFloat(hypot(dx, dy)) > length * 0.9 else { return false }
+        }
+        let wanted: Trigger = abs(dx) > abs(dy) ? (dx > 0 ? .swipeRight : .swipeLeft) : (dy > 0 ? .swipeUp : .swipeDown)
+        guard let r = s.rules.first(where: { $0.trigger == wanted }) else { return false }
+        perform(r, true)
+        haptic()
+        return true
     }
 
     private func haptic() {
