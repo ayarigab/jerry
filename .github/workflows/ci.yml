@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build:
     name: Build (${{ matrix.configuration }})
-    runs-on: macos-26   # Xcode 26 is needed for the macOS 26 button style
+    runs-on: macos-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -26,15 +26,18 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Show tool versions
-        run: xcodebuild -version
+      - name: Show environment
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcode-select -p
 
       - name: Check release script syntax
         run: bash -n release.sh
 
-      # Unsigned build: CI needs no certificates or secrets.
       - name: Build universal app
         run: |
+          set -o pipefail
           xcodebuild \
             -project jerry.xcodeproj \
             -scheme jerry \
@@ -44,4 +47,7 @@ jobs:
             ONLY_ACTIVE_ARCH=NO \
             MACOSX_DEPLOYMENT_TARGET=13.0 \
             CODE_SIGNING_ALLOWED=NO \
-            build
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build | tee build.log
